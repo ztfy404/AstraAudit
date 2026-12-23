@@ -106,7 +106,7 @@ class CoreTests(unittest.TestCase):
         self.assertNotIn("\n       private-example", rendered)
 
     def test_trace_full_output_when_explicit(self):
-        from astraaudit.evidence import Evidence
+        from astraudit.evidence import Evidence
         trace = Evidence("full")
         trace.begin("T1", "test", "full trace", "test_check")
         c = Context(False, trace=trace)
