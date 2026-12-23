@@ -47,7 +47,7 @@ def html_report(doc):
     esc(counts["passed_percent"]),"".join(cards))
 
 
-def write_reports(output, document, formats):
+def write_reports(output, document, formats, trace=None):
     target=Path(output).expanduser().resolve()
     if not target.exists():
         target.mkdir(parents=True,mode=0o700)
@@ -66,5 +66,11 @@ def write_reports(output, document, formats):
         fd=os.open(str(filepath),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,"w",encoding="utf-8") as stream:
             stream.write(content[extension])
+        paths.append(filepath)
+    if trace is not None:
+        filepath=target / (stem + "-commands.txt")
+        fd=os.open(str(filepath),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"w",encoding="utf-8") as stream:
+            stream.write(trace)
         paths.append(filepath)
     return paths
