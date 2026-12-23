@@ -8,8 +8,17 @@ import shutil
 import subprocess
 from pathlib import Path
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 STATUSES = {"PASS", "WARN", "FAIL", "INFO", "SKIP"}
+
+# Only one synchronous audit per process; file contents are never stored in trace.
+_ACTIVE_TRACE = None
+
+
+def set_active_trace(trace):
+    global _ACTIVE_TRACE
+    _ACTIVE_TRACE = trace
+
 
 
 class Finding(object):
@@ -40,13 +49,16 @@ class Finding(object):
 
 
 class Context(object):
-    def __init__(self, privileged, timeout=5.0):
+    def __init__(self, privileged, timeout=5.0, trace=None):
         self.privileged = privileged
         self.timeout = timeout
+        self.trace = trace
 
     def command(self, args, timeout=None):
-        """Execute fixed program with no shell, bounded time and output."""
+        """Run fixed argument vectors without a shell; optionally record evidence."""
         if not shutil.which(args[0]):
+            if self.trace:
+                self.trace.command(args, None, "program missing")
             return None, "program missing"
         try:
             env = dict(os.environ, LC_ALL="C", LANG="C")
@@ -54,17 +66,27 @@ class Context(object):
                 args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=timeout or self.timeout, env=env, check=False
             )
-            output = (result.stdout + b"\n" + result.stderr)
-            return result.returncode, output[:12000].decode("utf-8", "replace").strip()
+            output = (result.stdout + b"\n" + result.stderr)[:12000].decode("utf-8", "replace").strip()
+            if self.trace:
+                self.trace.command(args, result.returncode, output)
+            return result.returncode, output
         except (OSError, subprocess.TimeoutExpired) as exc:
-            return None, type(exc).__name__
+            message = type(exc).__name__
+            if self.trace:
+                self.trace.command(args, None, message)
+            return None, message
 
 
 def read(path, limit=16000):
     try:
         with open(path, encoding="utf-8", errors="replace") as stream:
-            return stream.read(limit)
+            data = stream.read(limit)
+        if _ACTIVE_TRACE is not None:
+            _ACTIVE_TRACE.file_read(path, True)
+        return data
     except (OSError, UnicodeError):
+        if _ACTIVE_TRACE is not None:
+            _ACTIVE_TRACE.file_read(path, False)
         return None
 
 
