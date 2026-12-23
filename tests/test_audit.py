@@ -92,6 +92,37 @@ class CoreTests(unittest.TestCase):
             data=json.loads(paths[0].read_text())
             self.assertTrue(all(v['category']=='kernel' for v in data['findings']))
 
+    def test_trace_command_recording_and_redaction(self):
+        from astraudit.evidence import Evidence
+        trace = Evidence("safe")
+        trace.begin("T1", "test", "safe trace", "test_check")
+        c = Context(False, trace=trace)
+        code, output = c.command(["printf", "%s", "private-example"])
+        self.assertEqual(code, 0)
+        trace.finish(Finding("T1", "test", "safe trace", "PASS", "completed"))
+        rendered = trace.render(document([Finding("T1", "test", "safe trace", "PASS", "completed")], ["test"]))
+        self.assertIn("printf", rendered)
+        self.assertIn("OUTPUT REDACTED", rendered)
+        self.assertNotIn("\n       private-example", rendered)
+
+    def test_trace_full_output_when_explicit(self):
+        from astraaudit.evidence import Evidence
+        trace = Evidence("full")
+        trace.begin("T1", "test", "full trace", "test_check")
+        c = Context(False, trace=trace)
+        c.command(["printf", "%s", "public-example"])
+        trace.finish(Finding("T1", "test", "full trace", "PASS", "completed"))
+        rendered = trace.render(document([Finding("T1", "test", "full trace", "PASS", "completed")], ["test"]))
+        self.assertIn("public-example", rendered)
+
+    def test_trace_file_is_private(self):
+        with tempfile.TemporaryDirectory() as folder:
+            d = document([Finding("T1", "test", "hello", "PASS", "done")], ["test"])
+            paths = write_reports(folder, d, ["json"], trace="commands are safe")
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(stat.S_IMODE(paths[1].stat().st_mode), 0o600)
+            self.assertIn("commands", paths[1].read_text())
+
     def test_report_has_no_raw_password_hash(self):
         d=document([Finding('T1','test','safe','INFO','Count: 1')],['test'])
         self.assertNotIn('root:$6$',json.dumps(d))
