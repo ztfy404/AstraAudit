@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 — 2026-12-23
+
+- Per-check evidence log `*-commands.txt` next to JSON/Markdown/HTML results.
+- Real external command arguments, exit codes, and selected stdout are recorded.
+- `--trace-mode safe|full` controls local output detail; `--no-trace` disables evidence.
+- Python file reads record only path and success, not private file contents.
+- Added report template with screenshot markers and usage instructions.
+- Kept read-only operation and Python 3.5-compatible source syntax.
+
+
 ## 0.1.1 (2026-11-17)
 
 - Fix startup `SyntaxError` on Astra Linux installations with Python 3.5.
