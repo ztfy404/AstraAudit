@@ -3,9 +3,10 @@ import argparse
 import os
 import sys
 
-from .core import CHECKS, Context, VERSION, document
+from .core import CHECKS, Context, VERSION, document, set_active_trace
 from . import checks  # register built-in checks
 from .reports import write_reports
+from .evidence import Evidence
 
 
 def parser():
@@ -15,6 +16,9 @@ def parser():
     p.add_argument("--category",action="append",default=[],help="Category, may be repeated")
     p.add_argument("--format",default="json,md,html",help="Comma-separated: json,md,html")
     p.add_argument("--strict",action="store_true",help="Return exit code 2 if any FAIL checks")
+    p.add_argument("--trace-mode",choices=("safe","full"),default="safe",
+                   help="Evidence file: safe redacted output (default), or full local output")
+    p.add_argument("--no-trace",action="store_true",help="Do not create a commands trace file")
     return p
 
 
@@ -36,21 +40,30 @@ def main(argv=None):
         parser().error("--format must contain json, md, or html")
     formats=list(dict.fromkeys(formats))
     chosen=args.category or categories
-    context=Context(privileged=hasattr(os,"geteuid") and os.geteuid()==0)
+    evidence = None if args.no_trace else Evidence(args.trace_mode)
+    context=Context(privileged=hasattr(os,"geteuid") and os.geteuid()==0,trace=evidence)
     findings=[]
     selected=[row for row in CHECKS if row[1] in chosen]
     print("AstraAudit %s | %d checks | read-only | no network requests"%(VERSION,len(selected)))
     for id, category, title, callback in selected:
+        if evidence is not None:
+            evidence.begin(id, category, title, callback.__name__)
+            set_active_trace(evidence)
         try:
             item=callback(context)
         except Exception as exc:
             from .core import Finding
             item=Finding(id,category,title,"SKIP","Check raised "+type(exc).__name__+"; manual review required")
+        finally:
+            set_active_trace(None)
         findings.append(item)
+        if evidence is not None:
+            evidence.finish(item)
         print("[%-4s] %-8s %s"%(item.status,id,item.title))
     doc=document(findings,sorted(set(chosen)))
     try:
-        locations=write_reports(args.output,doc,formats)
+        locations=write_reports(args.output,doc,formats,
+                                trace=evidence.render(doc) if evidence is not None else None)
     except OSError as exc:
         print("Cannot save reports: "+str(exc),file=sys.stderr)
         return 3
